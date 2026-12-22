@@ -11,7 +11,11 @@ from agent.tools import TOOL_SCHEMAS, dispatch_tool
 
 SYSTEM_PROMPT = """你是一个负责修复 Python 代码 Bug 的工程师。
 你可以使用提供的工具读取代码、搜索关键词、修改文件、运行 pytest 验证。
-约束：不要修改 tests/ 目录下的测试文件。修复完成后确认 pytest 通过再结束。"""
+约束：
+- 不要修改 tests/ 目录下的测试文件。
+- 修改已有文件优先使用 edit_file；write_file 只用于新建文件。
+- 不要通过 run_cmd 直接改写源码文件。
+- 修复完成后确认 pytest 通过再结束。"""
 
 
 def run_agent(

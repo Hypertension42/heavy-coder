@@ -31,8 +31,31 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "edit_file",
+            "description": "精确修改 target_repo 下已有的文件：用 new_string 替换 old_string。修改已有文件优先使用本工具，避免整文件覆盖。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "old_string": {
+                        "type": "string",
+                        "description": "必须与文件当前内容完全一致，默认要求只出现一次",
+                    },
+                    "new_string": {"type": "string"},
+                    "replace_all": {
+                        "type": "boolean",
+                        "description": "可选；为 true 时替换所有匹配",
+                    },
+                },
+                "required": ["path", "old_string", "new_string"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "write_file",
-            "description": "覆盖写入 target_repo 下的文件（v0 故意用整文件覆盖，方便后续对比）",
+            "description": "在 target_repo 下创建新文件。仅用于目标文件不存在的场景；修改已有文件请用 edit_file。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -47,7 +70,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "run_cmd",
-            "description": "在 target_repo 目录下执行 shell 命令（如 pytest）",
+            "description": "在 target_repo 目录下执行 shell 命令（主要用于运行 pytest 等验证命令）",
             "parameters": {
                 "type": "object",
                 "properties": {"cmd": {"type": "string"}},
@@ -87,11 +110,47 @@ def dispatch_tool(name: str, args: dict, workdir: Path) -> str:
                         hits.append(f"{p.relative_to(workdir)}:{i}: {line}")
             return "\n".join(hits) if hits else "未找到匹配"
 
+        if name == "edit_file":
+            p = _safe_path(workdir, args["path"])
+            old_string = args["old_string"]
+            new_string = args["new_string"]
+            replace_all = bool(args.get("replace_all", False))
+            if not old_string:
+                return "编辑失败: old_string 不能为空"
+            if not p.is_file():
+                return f"编辑失败: 文件不存在: {args['path']}"
+
+            text = p.read_text(encoding="utf-8")
+            matches = text.count(old_string)
+            if matches == 0:
+                return "编辑失败: 未找到 old_string，请先 read_file 确认当前内容后再重试"
+            if matches > 1 and not replace_all:
+                return (
+                    f"编辑失败: old_string 出现了 {matches} 次，请提供更多上下文，"
+                    "或设置 replace_all=true"
+                )
+
+            updated = (
+                text.replace(old_string, new_string)
+                if replace_all
+                else text.replace(old_string, new_string, 1)
+            )
+            if updated == text:
+                return f"未修改 {args['path']}: old_string 与 new_string 相同"
+            p.write_text(updated, encoding="utf-8")
+            replaced = matches if replace_all else 1
+            return f"已修改 {args['path']}: 替换 {replaced} 处"
+
         if name == "write_file":
             p = _safe_path(workdir, args["path"])
+            if p.exists():
+                return (
+                    f"写入失败: 文件已存在: {args['path']}。"
+                    "修改已有文件请用 edit_file；write_file 只用于创建新文件"
+                )
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(args["content"], encoding="utf-8")
-            return f"已写入 {args['path']}"
+            return f"已创建 {args['path']}"
 
         if name == "run_cmd":
             proc = subprocess.run(
