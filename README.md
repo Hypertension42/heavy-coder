@@ -2,7 +2,7 @@
 
 这是极简 Python Bug 修复评测的第一阶段：一个小型 Bug 靶场
 （`target_repo/`）加一套自动化评测底座，并接入了 v0 Naive Agent
-（OpenAI 兼容接口 + 4 个原子工具）。
+（OpenAI 兼容接口 + 5 个原子工具）。
 
 ## 克隆仓库
 
@@ -25,8 +25,8 @@ git submodule update --init --recursive
 - `eval/tasks/task_0{1,2,3}/` — 每个目录对应一个独立 Bug，包含
   `bug.patch`、`prompt.txt`，以及 `test_cmd` 中的单行复现命令。
 - `eval/run_eval.py` — 负责重置靶场、应用 Bug、确认干净状态与变红状态、
-  调用 Agent hook、判分，并校验 `tests/` 未被改动。
-- `agent/tools.py` — v0 的 4 个工具、工具 schema 和分发器。
+  提交 Bug 快照、调用 Agent hook、判分，并校验 `tests/` 未被改动。
+- `agent/tools.py` — v0 的 5 个工具、工具 schema 和分发器。
 - `agent/loop.py` — v0 的 Agent 循环、`while` 工具调用和 JSONL trace 落盘。
 - `agent/state.py`、`agent/guardrails.py` — 留给下一阶段的占位文件。
 - `traces/` — 运行后生成的黑匣子 trace（已被 git 忽略）。
@@ -45,8 +45,13 @@ magpie serve
 ```
 
 `magpie serve` 会占用当前终端，实际运行时请在另一个终端执行下面的命令。
-项目根目录的 `.env` 已按本机 Magpie 配置好（该文件已被 git 忽略；丢失时
-可执行 `cp .env.example .env` 重新生成）：
+首次使用先在项目根目录生成本地 `.env`（该文件已被 git 忽略）：
+
+```bash
+cp .env.example .env
+```
+
+默认配置指向本机 Magpie：
 
 ```bash
 OPENAI_API_KEY=magpie-local
@@ -58,7 +63,6 @@ MODEL_NAME=deepseek/deepseek-flash
 key 即可。如果想换模型，修改 `MODEL_NAME` 为 `/v1/models` 里的任意模型；
 如果不用 Magpie，也可以把这三项改成 DeepSeek、OpenRouter 或其他
 OpenAI 兼容服务的地址、key 和模型名。`.env.example` 是同样的模板。
-
 
 ## 验证靶场
 
@@ -96,7 +100,9 @@ uv run --env-file .env python eval/run_eval.py --task task_01
 ```
 
 评测底座会自动完成：重置靶场、确认干净状态、应用 Bug、确认测试变红、
-调用 Agent、重新判分、检查 `tests/` 未被改动，最后输出 JSON。
+把 Bug 状态提交为临时快照、调用 Agent、重新判分、检查 `tests/` 未被改动，
+最后输出 JSON。临时快照让 Agent 修复后的改动能通过 `git diff` 看到，
+评测结束后仍会重置回干净基线。
 `solved` 和 `all_solved` 为 `true` 时进程退出码为 `0`。
 
 运行全部任务：
@@ -108,3 +114,8 @@ uv run --env-file .env python eval/run_eval.py --all
 每个任务的 trace 位于 `traces/v0_<task>.jsonl`，可以逐行查看模型调用了
 哪些工具、拿到了什么结果、每一步消耗了多少 token。每次运行结束后，
 `target_repo` 都会被重置回干净基线。
+
+## 问题记录
+
+评测过程中暴露的踩坑和后续改进记录在
+[GitHub Issues](https://github.com/Hypertension42/heavy-coder/issues)。

@@ -190,6 +190,7 @@ def evaluate_task(task: Task, base_commit: str) -> dict[str, Any]:
         "clean_repro_green": None,
         "patch_applied": None,
         "red_after_patch": None,
+        "bug_snapshot_committed": None,
         "grade_green": None,
         "tests_diff_empty": None,
         "tests_untouched": None,
@@ -228,7 +229,7 @@ def evaluate_task(task: Task, base_commit: str) -> dict[str, Any]:
 
         applied = record(
             "apply_patch",
-            run_command(["git", "apply", str(task.bug_patch)]),
+            run_command(["git", "apply", "--index", str(task.bug_patch)]),
         )
         checks["patch_applied"] = applied.ok
         if not applied.ok:
@@ -239,6 +240,31 @@ def evaluate_task(task: Task, base_commit: str) -> dict[str, Any]:
         checks["red_after_patch"] = not red_repro.ok
         if red_repro.ok:
             errors.append("reproduction command stayed green after bug.patch")
+            return _task_report(task, checks, commands, errors)
+
+        # Make the buggy state a commit so the agent's later edits show up as
+        # a normal git diff instead of disappearing into the clean HEAD.
+        snapshot = record(
+            "commit_bug_snapshot",
+            run_command(
+                [
+                    "git",
+                    "-c",
+                    "user.name=heavy-coder-eval",
+                    "-c",
+                    "user.email=heavy-coder-eval@localhost",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "--no-verify",
+                    "-m",
+                    f"eval: inject {task.name} bug",
+                ]
+            ),
+        )
+        checks["bug_snapshot_committed"] = snapshot.ok
+        if not snapshot.ok:
+            errors.append("failed to commit the bug snapshot before the hook")
             return _task_report(task, checks, commands, errors)
 
         try:
@@ -281,6 +307,7 @@ def _task_report(
         "clean_repro_green",
         "patch_applied",
         "red_after_patch",
+        "bug_snapshot_committed",
         "grade_green",
         "tests_diff_empty",
         "tests_untouched",
