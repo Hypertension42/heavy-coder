@@ -86,6 +86,21 @@ git reset --hard >/dev/null && git clean -fd >/dev/null
 uv run pytest -q
 ```
 
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 会在推送到 `main`、
+提交 Pull Request 或手动触发时运行：
+
+- 拉取私有 `target_repo` submodule（使用只读 deploy key，保存在仓库
+  Secret `TARGET_DEPLOY_KEY` 中）
+- 运行 `target_repo` 全套 pytest
+- 编译检查 `agent/` 和 `eval/`
+- 校验三个任务的补丁在干净基线下必绿、打上后必红，并在结束后恢复干净
+
+CI 不运行 Agent 评测：Agent 需要可用的 LLM 额度（当前是本机 Magpie），
+不适合放在公共 GitHub runner 上。CD 也暂未配置，因为项目目前还没有需要
+部署的服务或产物。
+
 ## 运行 v0 Agent
 
 回到项目根目录，先只跑 `task_01`：

@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout main repository
+        uses: actions/checkout@v7
+
+      - name: Checkout private target submodule
+        env:
+          TARGET_DEPLOY_KEY: ${{ secrets.TARGET_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$TARGET_DEPLOY_KEY" > ~/.ssh/target_deploy_key
+          chmod 600 ~/.ssh/target_deploy_key
+          ssh-keyscan -H github.com >> ~/.ssh/known_hosts
+          git config --global url."git@github.com:".insteadOf "https://github.com/"
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/target_deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            git submodule update --init --recursive
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.9.7"
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Sync root environment
+        run: uv sync --locked
+
+      - name: Sync target environment
+        run: uv sync --locked --directory target_repo
+
+      - name: Compile agent and eval
+        run: uv run python -m compileall -q agent eval
+
+      - name: Run target tests
+        run: uv run --directory target_repo pytest -q
+
+      - name: Verify task range
+        run: |
+          cd target_repo
+          for task in task_01 task_02 task_03; do
+            git reset --hard -q
+            git clean -fd -q
+            git apply "../eval/tasks/${task}/bug.patch"
+            if bash -c "$(cat "../eval/tasks/${task}/test_cmd")"; then
+              echo "::error::${task} stayed green after its bug patch"
+              exit 1
+            fi
+            echo "${task}: red as expected"
+          done
+          git reset --hard -q
+          git clean -fd -q
+          uv run pytest -q
+          test -z "$(git status --porcelain)"
