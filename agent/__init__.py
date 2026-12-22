@@ -1,1 +1,1 @@
-"""Agent package placeholder for the next stage of heavy-coder."""
+"""Agent runtime, tools, loop, and REPL for heavy-coder."""
