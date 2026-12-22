@@ -27,7 +27,8 @@ git submodule update --init --recursive
 - `eval/run_eval.py` — 负责重置靶场、应用 Bug、确认干净状态与变红状态、
   提交 Bug 快照、调用 Agent hook、判分，并校验 `tests/` 未被改动。
 - `agent/tools.py` — v0 的 5 个工具、工具 schema 和分发器。
-- `agent/loop.py` — v0 的 Agent 循环、`while` 工具调用和 JSONL trace 落盘。
+- `agent/loop.py` — 可复用的模型/工具循环和 JSONL trace 落盘。
+- `agent/repl.py` — 多轮交互 REPL 入口。
 - `agent/state.py`、`agent/guardrails.py` — 留给下一阶段的占位文件。
 - `traces/` — 运行后生成的黑匣子 trace（已被 git 忽略）。
 
@@ -129,6 +130,38 @@ uv run --env-file .env python eval/run_eval.py --all
 每个任务的 trace 位于 `traces/v0_<task>.jsonl`，可以逐行查看模型调用了
 哪些工具、拿到了什么结果、每一步消耗了多少 token。每次运行结束后，
 `target_repo` 都会被重置回干净基线。
+
+## 多轮 REPL
+
+在项目根目录启动交互式的多轮对话：
+
+```bash
+uv run --env-file .env python -m agent.repl
+```
+
+默认工具工作目录是 `target_repo/`，可以用 `--workdir PATH` 指定其他目录。
+每次用户输入都会沿用当前对话上下文，模型可以连续调用工具，最后输出答复：
+
+```text
+heavy-coder REPL | model=deepseek/deepseek-flash | workdir=.../target_repo
+trace: .../traces/repl_20261222-173500.jsonl
+输入 /help 查看命令，/exit 退出。
+
+你> 读一下 src/stockroom/__init__.py，只回复前两行。
+  [tool] read_file: src/stockroom/__init__.py
+
+助手> """A tiny in-memory stockroom and order handling service."""
+...
+```
+
+支持的命令：
+
+- `/help`：查看帮助
+- `/reset`：清空上下文，重新开始对话
+- `/exit` / `/quit`：退出（也可以用 Ctrl-D）
+
+每轮对话会写入 `traces/repl_<时间>.jsonl`，也可以用 `--trace FILE` 指定路径。
+上下文会持续累积，长对话可以通过 `/reset` 清空。
 
 ## 问题记录
 
