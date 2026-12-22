@@ -1,0 +1,13 @@
+diff --git a/src/stockroom/inventory.py b/src/stockroom/inventory.py
+index 8b9c504..a111df1 100644
+--- a/src/stockroom/inventory.py
++++ b/src/stockroom/inventory.py
+@@ -60,7 +60,7 @@ class Inventory:
+     def reserve(self, sku: str, quantity: int) -> StockItem:
+         self._require_positive(quantity, "reserved")
+         item = self.get(sku)
+-        if quantity > item.on_hand:
++        if quantity >= item.on_hand:
+             raise InsufficientStockError(
+                 f"cannot reserve {quantity} of {sku}; only {item.on_hand} on hand"
+             )

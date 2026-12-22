@@ -1,0 +1,13 @@
+diff --git a/src/stockroom/orders.py b/src/stockroom/orders.py
+index 04f767e..6b0700c 100644
+--- a/src/stockroom/orders.py
++++ b/src/stockroom/orders.py
+@@ -83,7 +83,7 @@ class OrderService:
+ 
+     def cancel_order(self, order_id: str) -> Order:
+         order = self.get_order(order_id)
+-        if order.status not in CANCELLABLE_STATUSES:
++        if order.status is OrderStatus.CANCELLED:
+             raise InvalidTransitionError(
+                 f"cannot cancel order {order_id!r} in status {order.status.value}"
+             )

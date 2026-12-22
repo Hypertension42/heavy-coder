@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+
+# target_repo manages its own virtual environment and is an independent repo.
+target_repo/.venv/
+target_repo/.pytest_cache/
+
+# Agent reasoning traces are runtime artifacts.
+traces/

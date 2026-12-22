@@ -1,0 +1,1 @@
+uv run pytest -q tests/test_orders.py::test_shipped_order_cannot_be_cancelled

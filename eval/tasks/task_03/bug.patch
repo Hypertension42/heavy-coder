@@ -1,0 +1,17 @@
+diff --git a/src/stockroom/imports.py b/src/stockroom/imports.py
+index 1a2b850..8fe59b2 100644
+--- a/src/stockroom/imports.py
++++ b/src/stockroom/imports.py
+@@ -31,11 +31,7 @@ def parse_adjustments(text: str) -> list[StockAdjustment]:
+             errors.append(f"line {line_number}: expected sku,delta,reason")
+             continue
+         sku, raw_delta, reason = parts
+-        try:
+-            delta = int(raw_delta)
+-        except ValueError:
+-            errors.append(f"line {line_number}: delta must be an integer")
+-            continue
++        delta = int(raw_delta)
+         if not sku or not reason or delta == 0:
+             errors.append(f"line {line_number}: sku, reason and nonzero delta required")
+             continue

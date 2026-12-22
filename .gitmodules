@@ -1,0 +1,4 @@
+[submodule "target_repo"]
+	path = target_repo
+	url = https://github.com/Hypertension42/heavy-coder-target.git
+	branch = main

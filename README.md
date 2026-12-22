@@ -1,0 +1,110 @@
+# heavy-coder
+
+这是极简 Python Bug 修复评测的第一阶段：一个小型 Bug 靶场
+（`target_repo/`）加一套自动化评测底座，并接入了 v0 Naive Agent
+（OpenAI 兼容接口 + 4 个原子工具）。
+
+## 克隆仓库
+
+`target_repo/` 是一个独立的 git 仓库，在主仓库中以 submodule 形式挂载：
+
+```bash
+git clone --recurse-submodules https://github.com/Hypertension42/heavy-coder.git
+```
+
+如果已经克隆但 `target_repo/` 为空，执行：
+
+```bash
+git submodule update --init --recursive
+```
+
+## 目录结构
+
+- `target_repo/` — 独立 git 仓库（submodule），包含纯 Python 的
+  `stockroom` 库存/订单服务和 pytest 测试集。
+- `eval/tasks/task_0{1,2,3}/` — 每个目录对应一个独立 Bug，包含
+  `bug.patch`、`prompt.txt`，以及 `test_cmd` 中的单行复现命令。
+- `eval/run_eval.py` — 负责重置靶场、应用 Bug、确认干净状态与变红状态、
+  调用 Agent hook、判分，并校验 `tests/` 未被改动。
+- `agent/tools.py` — v0 的 4 个工具、工具 schema 和分发器。
+- `agent/loop.py` — v0 的 Agent 循环、`while` 工具调用和 JSONL trace 落盘。
+- `agent/state.py`、`agent/guardrails.py` — 留给下一阶段的占位文件。
+- `traces/` — 运行后生成的黑匣子 trace（已被 git 忽略）。
+
+## 环境准备
+
+```bash
+uv sync
+(cd target_repo && uv sync)
+```
+
+Agent 通过本机 Magpie gateway 调用模型。先确认 Magpie 已启动：
+
+```bash
+magpie serve
+```
+
+`magpie serve` 会占用当前终端，实际运行时请在另一个终端执行下面的命令。
+项目根目录的 `.env` 已按本机 Magpie 配置好（该文件已被 git 忽略；丢失时
+可执行 `cp .env.example .env` 重新生成）：
+
+```bash
+OPENAI_API_KEY=magpie-local
+OPENAI_BASE_URL=http://127.0.0.1:3425/v1
+MODEL_NAME=deepseek/deepseek-flash
+```
+
+本机 Magpie 在没有配置 gateway key 时不校验本地请求，所以这里用占位
+key 即可。如果想换模型，修改 `MODEL_NAME` 为 `/v1/models` 里的任意模型；
+如果不用 Magpie，也可以把这三项改成 DeepSeek、OpenRouter 或其他
+OpenAI 兼容服务的地址、key 和模型名。`.env.example` 是同样的模板。
+
+
+## 验证靶场
+
+干净基线必须全部通过：
+
+```bash
+cd target_repo
+uv run pytest -q
+```
+
+每个任务在对应补丁应用后都必须变红。请在 `target_repo/` 目录下执行：
+
+```bash
+for task in task_01 task_02 task_03; do
+  git reset --hard >/dev/null && git clean -fd >/dev/null
+  git apply "../eval/tasks/${task}/bug.patch"
+  if bash -c "$(cat "../eval/tasks/${task}/test_cmd")"; then
+    echo "错误：${task} 打上补丁后测试仍然通过"
+    exit 1
+  else
+    echo "${task}：已按预期变红"
+  fi
+done
+git reset --hard >/dev/null && git clean -fd >/dev/null
+uv run pytest -q
+```
+
+## 运行 v0 Agent
+
+回到项目根目录，先只跑 `task_01`：
+
+```bash
+cd ..
+uv run --env-file .env python eval/run_eval.py --task task_01
+```
+
+评测底座会自动完成：重置靶场、确认干净状态、应用 Bug、确认测试变红、
+调用 Agent、重新判分、检查 `tests/` 未被改动，最后输出 JSON。
+`solved` 和 `all_solved` 为 `true` 时进程退出码为 `0`。
+
+运行全部任务：
+
+```bash
+uv run --env-file .env python eval/run_eval.py --all
+```
+
+每个任务的 trace 位于 `traces/v0_<task>.jsonl`，可以逐行查看模型调用了
+哪些工具、拿到了什么结果、每一步消耗了多少 token。每次运行结束后，
+`target_repo` 都会被重置回干净基线。

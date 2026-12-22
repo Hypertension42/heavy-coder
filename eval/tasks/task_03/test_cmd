@@ -1,0 +1,1 @@
+uv run pytest -q tests/test_imports.py::test_parse_adjustments_reports_malformed_rows

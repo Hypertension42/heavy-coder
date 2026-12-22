@@ -1,0 +1,1 @@
+uv run pytest -q tests/test_inventory.py::test_order_can_take_exact_stock
